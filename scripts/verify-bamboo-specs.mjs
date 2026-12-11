@@ -26,6 +26,9 @@ const SECRET_PATTERNS = [
 
 /** `${bamboo.NAME}` splices the value into the script text before it runs; `${bamboo_NAME}` does not. */
 const INLINE_SUBSTITUTION = /\$\{bamboo\.[A-Za-z0-9_.]+\}/;
+/** A release name is not a script and the build number is not a secret. */
+const RELEASE_NAME = /^\s*next-version-name:/;
+const BUILD_NUMBER = /\$\{bamboo\.buildNumber\}/g;
 const ANONYMOUS_ROLE = /^\s*-\s*anonymous\s*$/;
 
 /**
@@ -85,7 +88,9 @@ export function checkSpecText(text) {
         findings.push({ line: n, rule: `looks like ${name}` });
       }
     }
-    if (INLINE_SUBSTITUTION.test(line) && !line.trimStart().startsWith('#')) {
+    if (INLINE_SUBSTITUTION.test(
+        RELEASE_NAME.test(line) ? line.replace(BUILD_NUMBER, '') : line,
+      ) && !line.trimStart().startsWith('#')) {
       findings.push({
         line: n,
         rule: 'inline ${bamboo.VAR}: read ${bamboo_VAR} instead',

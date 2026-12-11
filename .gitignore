@@ -3,6 +3,9 @@
 ###################################
 
 vendor/
+
+# scripts/buildPackage.bash output
+/package/
 .env
 .env.*
 !.env.example

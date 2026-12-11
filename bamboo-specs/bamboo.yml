@@ -1,43 +1,40 @@
 # Bamboo Specs for wink-wordpress-plugin. See README.md in this directory before changing anything.
 #
-# THIS REPOSITORY IS PUBLIC. Nothing secret may ever be written here. The WordPress.org SVN
-# credentials are the Bamboo GLOBAL variables WORDPRESS_SVN_USERNAME and WORDPRESS_SVN_PASSWORD;
-# Bamboo exports them to every script as the environment variables bamboo_WORDPRESS_SVN_USERNAME and
-# bamboo_WORDPRESS_SVN_PASSWORD, which scripts/deployToWordPressOrg.bash reads. Never write
-# ${bamboo.NAME} for a secret: it splices the value into the script text.
+# THIS REPOSITORY IS PUBLIC. Nothing secret may ever be written here. Credentials are Bamboo variables
+# that scripts read from the environment (bamboo_NAME). Never write ${bamboo.NAME} for a secret: it
+# splices the value into the script text.
 #
 # Bamboo reads exactly this file (bamboo-specs/bamboo.yml). Each plan or deployment is followed by
 # its permissions document, as in Bamboo's own export.
 
 # ======================================================================================
-# Staging plan WS-WP: runs the tests for every merge to master. Nothing is deployed from it.
+# Plan IN-WP: tests every master commit and packages it ONCE. Deployments publish that package.
 # ======================================================================================
 ---
 version: 2
 plan:
-  project-key: WS
+  project-key: IN
   key: WP
   name: WordPress Plugin
   enabled: true
   rerunnable: true
-  description: Web Components wrapped in WordPress PHP
+  description: Tests and packages every master commit once; the deployment publishes a chosen package
 stages:
-  - Default Stage:
+  - Test:
       manual: false
       final: false
       jobs:
-        - Default Job
-Default Job:
-  key: JOB1
-  other:
-    clean-working-dir: true
-    all-other-apps:
-      custom:
-        auto: {}
-        buildHangingConfig.enabled: 'false'
+        - Test
+  - Package:
+      manual: false
+      final: false
+      jobs:
+        - Package
+Test:
+  key: TEST
   tasks:
     - checkout:
-        force-clean-build: false
+        force-clean-build: true
         description: Checkout Default Repository
     - script:
         interpreter: SHELL
@@ -66,6 +63,57 @@ Default Job:
 
             ./vendor/bin/phpunit --configuration phpunit.xml --log-junit test-results/junit.xml
         description: Test
+    - script:
+        interpreter: SHELL
+        scripts:
+          - |-
+            #!/usr/bin/env bash
+            set -euo pipefail
+            # Stubbed script tests: no WordPress.org, GitHub or Bamboo calls.
+            export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+            for suite in scripts/*.test.bash; do
+              echo "== $suite"
+              /bin/bash "$suite"
+            done
+        description: Script tests
+  requirements:
+    - build.environment: staging
+  artifact-subscriptions: []
+Package:
+  key: PKG
+  tasks:
+    - checkout:
+        force-clean-build: true
+        description: Checkout Default Repository
+    - script:
+        interpreter: SHELL
+        scripts:
+          - |-
+            #!/usr/bin/env bash
+            set -euo pipefail
+            export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+            # Anything packaged can be published, so only master is packaged.
+            if [ "${bamboo_planRepository_branchName:-}" != master ]; then
+              echo "FAIL: only master is packaged; this build is on '${bamboo_planRepository_branchName:-<unknown>}'." >&2
+              exit 1
+            fi
+            scripts/buildPackage.bash
+        description: Package the plugin
+  artifacts:
+    # Everything the deployment needs, as one tarball so the layout survives the artifact copy.
+    - name: plugin-bundle
+      location: package
+      pattern: plugin-bundle.tgz
+      shared: true
+      required: true
+    # The same plugin files, to download and try by hand.
+    - name: plugin-zip
+      location: package
+      pattern: 'wink2travel-*.zip'
+      shared: false
+      required: true
+  requirements:
+    - build.environment: staging
   artifact-subscriptions: []
 repositories:
   - wink-wordpress-plugin:
@@ -98,7 +146,7 @@ other:
 ---
 version: 2
 plan:
-  key: WS-WP
+  key: IN-WP
 plan-permissions:
   - users:
       - admin
@@ -116,197 +164,45 @@ plan-permissions:
       - view
 
 # ======================================================================================
-# Release plan WP-WP: tests the tagged commit; its deployment publishes to WordPress.org
+# Deployment "WordPress Plugin Delivery": publishes a package of IN-WP, by hand only
 # ======================================================================================
-# release.bash pushes a bare-semver tag (1.5.3) and this trigger starts the plan. `tag:` with
-# `filter:` (a regex on the tag name) is not in the published YAML reference, but Bamboo 12.1.3
-# validates and applies it (verified on monorepo-typescript); re-run the validator after every
-# Bamboo upgrade. The filter matches bare semver only, so the old v1.x tags and pre-release tags
-# never build. The tag build checks out the TAGGED commit.
-#
-# The job records which version and which commit it tested in the `release` artifact; the deployment
-# refuses to publish anything else.
----
-version: 2
-plan:
-  project-key: WP
-  key: WP
-  name: WordPress Plugin
-  enabled: true
-  rerunnable: true
-  description: Tests a release tag of the WordPress plugin; the deployment publishes it to WordPress.org
-stages:
-  - Default Stage:
-      manual: false
-      final: false
-      jobs:
-        - Default Job
-Default Job:
-  key: JOB1
-  other:
-    clean-working-dir: true
-    all-other-apps:
-      custom:
-        auto: {}
-        buildHangingConfig.enabled: 'false'
-  tasks:
-    - checkout:
-        force-clean-build: false
-        description: Checkout Default Repository
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            php --version
-            php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);' || { echo "This build needs PHP 8.2 or newer: the plugin and PHPUnit 11 require it."; exit 1; }
-        description: Require PHP 8.2+
-    - script:
-        interpreter: SHELL
-        scripts:
-          - composer install --no-interaction
-        description: Build all
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            composer compat
-            composer analyse
-        description: PHP compatibility and static analysis
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            mkdir test-results
-
-            ./vendor/bin/phpunit --configuration phpunit.xml --log-junit test-results/junit.xml
-        description: Test
-    - script:
-        interpreter: SHELL
-        scripts:
-          - |-
-            #!/usr/bin/env bash
-            set -euo pipefail
-            # The bare-semver tag on the commit this build checked out, and that commit. The deployment
-            # downloads this file and checks that its own checkout is the same commit.
-            version="$(git tag --points-at HEAD | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
-            if [ -z "$version" ]; then
-              echo "ERROR: HEAD carries no bare-semver tag; this plan only releases tags" >&2
-              exit 1
-            fi
-            printf '%s %s\n' "$version" "$(git rev-parse HEAD)" > release.txt
-            echo "release: $(cat release.txt)"
-        description: Record the release version and commit
-  artifacts:
-    - name: release
-      location: .
-      pattern: release.txt
-      shared: true
-      required: true
-  artifact-subscriptions: []
-repositories:
-  - wink-wordpress-plugin:
-      scope: global
-triggers:
-  - tag:
-      filter: '^\d+\.\d+\.\d+$'
-branches:
-  create: manually
-  delete: never
-  link-to-jira: true
-notifications:
-  - events:
-      - plan-failed
-    recipients:
-      - emails:
-          - ankush@unicornh.com
-      - emails:
-          - bjorn+bamboo@wink.travel
-labels: []
-dependencies:
-  require-all-stages-passing: false
-  enabled-for-branches: true
-  block-strategy: none
-  plans: []
-other:
-  concurrent-build-plugin:
-    number-of-concurrent-builds: system-default
-    execution-strategy: block-triggering
----
-version: 2
-plan:
-  key: WP-WP
-plan-permissions:
-  - users:
-      - admin
-    permissions:
-      - view
-      - edit
-      - build
-      - clone
-      - admin
-      - view-configuration
-      - create-plan-branch
-  - roles:
-      - logged-in
-    permissions:
-      - view
-
-# ======================================================================================
-# Deployment: "WordPress Plugin" publishes a tested release tag to the WordPress.org plugin SVN
-# ======================================================================================
-# Runs automatically when WP-WP succeeds on a release tag. scripts/deployToWordPressOrg.bash checks the
-# plugin files out of the checkout, syncs trunk and assets/ in https://plugins.svn.wordpress.org/wink2travel,
-# commits, and then creates tags/<version>. It stops before changing anything if tags/<version> already
-# exists or if wink.php / README.txt do not carry the release version.
-#
-# The agent needs svn (>= 1.10, `brew install subversion`) and rsync on PATH.
+# No source checkout: the task runs the scripts and publishes the files inside the release's bundle.
+# After publishing it records the release (git tag, GitHub release, changelog pull request).
+# Another destination later is another environment that downloads the same bundle.
 ---
 version: 2
 deployment:
-  name: WordPress Plugin
-  source-plan: WP-WP
-  description: Publishes a tested release tag to the WordPress.org plugin SVN
+  name: WordPress Plugin Delivery
+  source-plan: IN-WP
+  description: Publishes a packaged build of the plugin to WordPress.org
 release-naming:
-  next-version-name: release-1
-  applies-to-branches: false
-  auto-increment: true
-  auto-increment-variables: []
+  next-version-name: release-${bamboo.buildNumber}
 environments:
   - WordPress.org
 WordPress.org:
   description: https://plugins.svn.wordpress.org/wink2travel
-  triggers:
-    - build-success
+  # No `triggers` key means no trigger: a person deploys the release. Do not add one.
   tasks:
     - clean
-    - checkout:
-        repository: wink-wordpress-plugin
-        force-clean-build: false
-        description: Checkout
-    - artifact-download:
-        artifacts:
-          - name: release
-        description: Fetch the release version and commit
+    - artifact-download
     - script:
         interpreter: SHELL
         scripts:
           - |-
             #!/usr/bin/env bash
             set -euo pipefail
-            # Non-login shell: Homebrew's svn lives here.
+            # Non-login shell: svn, gh and git-cliff live in Homebrew.
             export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-            read -r version commit < release.txt
-            if [ "$(git rev-parse HEAD)" != "$commit" ]; then
-              echo "ERROR: this checkout is $(git rev-parse HEAD) but the tested release ${version} is ${commit}; not publishing" >&2
-              exit 1
-            fi
-            # The SVN credentials arrive as bamboo_WORDPRESS_SVN_USERNAME / bamboo_WORDPRESS_SVN_PASSWORD
-            # (Bamboo global variables); the script reads them from the environment.
-            scripts/deployToWordPressOrg.bash --version "$version"
-        description: Publish to WordPress.org
+            tar -xzf plugin-bundle.tgz
+            echo "==> publishing: $(cat release.txt)"
+            # The SVN credentials arrive as bamboo_WORDPRESS_SVN_USERNAME / bamboo_WORDPRESS_SVN_PASSWORD.
+            /bin/bash deployToWordPressOrg.bash --package .
+            GH_TOKEN="${bamboo_GITHUB_PRIVATE_ACCESS_KEY_SECRET:-}" /bin/bash recordRelease.bash
+        description: Publish to WordPress.org and record the release
   final-tasks: []
   variables: {}
-  requirements: []
+  requirements:
+    - build.environment: staging
   notifications:
     - events:
         - deployment-failed
@@ -316,7 +212,7 @@ WordPress.org:
 ---
 version: 2
 deployment:
-  name: WordPress Plugin
+  name: WordPress Plugin Delivery
 deployment-permissions:
   - users:
       - admin
@@ -345,3 +241,92 @@ environment-permissions:
           - logged-in
         permissions:
           - view
+
+# ======================================================================================
+# Retired, declared switched off. Specs cannot delete: remove these in the Bamboo UI after the first
+# release from IN-WP, then delete this section. WP-WP must stay off: it used to publish on every
+# version tag, and recording a release now creates one.
+# ======================================================================================
+---
+version: 2
+plan:
+  project-key: WS
+  key: WP
+  name: WordPress Plugin
+  enabled: false
+  rerunnable: true
+  description: Retired, replaced by IN-WP
+stages:
+  - Default Stage:
+      manual: false
+      final: false
+      jobs:
+        - Default Job
+Default Job:
+  key: JOB1
+  tasks:
+    - script:
+        interpreter: SHELL
+        scripts:
+          - echo "Retired. The plugin is built by IN-WP." && exit 1
+        description: Retired
+  artifact-subscriptions: []
+repositories:
+  - wink-wordpress-plugin:
+      scope: global
+triggers: []
+branches:
+  create: manually
+  delete: never
+---
+version: 2
+plan:
+  project-key: WP
+  key: WP
+  name: WordPress Plugin
+  enabled: false
+  rerunnable: true
+  description: Retired, replaced by IN-WP
+stages:
+  - Default Stage:
+      manual: false
+      final: false
+      jobs:
+        - Default Job
+Default Job:
+  key: JOB1
+  tasks:
+    - script:
+        interpreter: SHELL
+        scripts:
+          - echo "Retired. The plugin is built by IN-WP." && exit 1
+        description: Retired
+  artifact-subscriptions: []
+repositories:
+  - wink-wordpress-plugin:
+      scope: global
+triggers: []
+branches:
+  create: manually
+  delete: never
+---
+version: 2
+deployment:
+  name: WordPress Plugin
+  source-plan: WP-WP
+  description: Retired, replaced by WordPress Plugin Delivery
+release-naming:
+  next-version-name: release-1
+  applies-to-branches: false
+  auto-increment: true
+  auto-increment-variables: []
+environments:
+  - WordPress.org
+WordPress.org:
+  description: Retired
+  tasks:
+    - script:
+        interpreter: SHELL
+        scripts:
+          - echo "Retired. Use the deployment WordPress Plugin Delivery." && exit 1
+        description: Retired

@@ -141,6 +141,7 @@ build
 /bamboo-specs
 /scripts
 /release.txt
+/package
 /tests
 /vendor
 /composer.json
