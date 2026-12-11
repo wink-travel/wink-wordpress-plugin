@@ -12,6 +12,9 @@ export CALLS STDIN_LOG TRUNK_LIST ASSETS_LIST
 BIN="$T/bin"
 mkdir -p "$BIN"
 source "$SRC/scripts/testlib.bash"
+# Bamboo exports its global variables, the real SVN credentials included, into every build. Drop them
+# so the script only ever sees the credentials each case sets.
+unset bamboo_WORDPRESS_SVN_USERNAME bamboo_WORDPRESS_SVN_PASSWORD
 
 # --- a fixture package, as buildPackage.bash lays it out ------------------------------------------
 PKG="$T/pkg"; mkdir -p "$PKG/trunk/includes" "$PKG/assets"

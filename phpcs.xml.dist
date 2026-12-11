@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <ruleset name="Wink PHP compatibility">
-    <description>Checks the plugin code runs on every supported PHP version (8.2 up to 8.5).</description>
+    <description>Checks the plugin code runs on every supported PHP version (8.2 up to 8.6).</description>
 
     <file>wink.php</file>
     <file>includes</file>
