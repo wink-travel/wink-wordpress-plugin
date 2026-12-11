@@ -40,14 +40,10 @@ For questions and support, please proceed in this order:
 
 This repository is **trunk-based**: `master` is the only long-lived branch (there is no `develop` and no git flow).
 Branch from `master`, open the pull request against `master`, and use [Conventional Commits](https://www.conventionalcommits.org/)
-(`feat:`, `fix:`, ...). Every merge runs the PHPUnit tests in Bamboo; nothing is deployed from a merge.
+(`feat:`, `fix:`, ...). Every merge is tested and packaged once in Bamboo; nothing is published from a merge.
 
-A release is a bare-semver tag on `master`, for example `1.5.3`, created by `./release.bash` (run `--dry-run` first; it
-needs `git-cliff`, `gh` and a clean, up-to-date `master`). It works out the next version from the commits, writes it into
-`wink.php` (`Version`) and `README.txt` (`Version` and `Stable tag`), adds the `CHANGELOG.md` entry, commits, tags, pushes
-the commit and the tag together, and creates the GitHub release. **Never push a bare-semver tag by hand.**
-
-Pushing the tag makes Bamboo test the tagged commit and then publish it to the
-[WordPress.org plugin SVN](https://plugins.svn.wordpress.org/wink2travel): `trunk`, `assets/` (from `.wordpress-org/`) and
-`tags/<version>`. See [bamboo-specs/README.md](bamboo-specs/README.md) and `scripts/deployToWordPressOrg.bash`. A published
-SVN tag is permanent; to fix a bad release, fix forward on `master` and release a new patch version.
+To release, deploy a packaged build to `WordPress.org` from the Bamboo deployment "WordPress Plugin Delivery". That
+publishes it to the [WordPress.org plugin SVN](https://plugins.svn.wordpress.org/wink2travel), then tags the commit with
+the bare version (for example `2.1.0`), creates the GitHub release and opens a pull request with the changelog and
+version; merge it. **Never push a bare-semver tag by hand.** See [bamboo-specs/README.md](bamboo-specs/README.md). A
+published SVN tag is permanent; to fix a bad release, fix forward on `master` and release a new patch version.

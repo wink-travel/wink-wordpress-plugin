@@ -81,3 +81,22 @@ test('flags a job-level `enabled:` because Bamboo rejects the scan, but allows i
     'version: 2\nplan:\n  project-key: WP\n  key: AP\n  enabled: false\n';
   assert.deepEqual(checkSpecText(plan), []);
 });
+
+test('allows ${bamboo.buildNumber} in a release name only', () => {
+  assert.deepEqual(
+    checkSpecText(
+      `${OK}release-naming:\n  next-version-name: release-\${bamboo.buildNumber}\n`,
+    ),
+    [],
+  );
+  assert.ok(
+    rules(`${OK}echo "\${bamboo.buildNumber}"\n`).some((r) =>
+      r.startsWith('inline'),
+    ),
+  );
+  assert.ok(
+    rules(`${OK}  next-version-name: r-\${bamboo.SECRET}\n`).some((r) =>
+      r.startsWith('inline'),
+    ),
+  );
+});
