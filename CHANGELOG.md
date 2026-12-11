@@ -2,6 +2,18 @@
 
 Changelog of wink-wordpress-plugin.
 
+## [2.1.0] - 2026-12-11
+
+### Features
+
+- Support php 8.6 and fix the failing bamboo build (#15) (1787abd)
+
+### Other changes
+
+- Build the plugin once and publish that package (#13) (b012d04)
+- Drop the build agent requirement from the specs (#14) (ed82bb1)
+
+
 ## [2.0.0] - 2026-11-06
 
 ### Bug fixes
