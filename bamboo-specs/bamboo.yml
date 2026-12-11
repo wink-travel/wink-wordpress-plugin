@@ -76,8 +76,6 @@ Test:
               /bin/bash "$suite"
             done
         description: Script tests
-  requirements:
-    - build.environment: staging
   artifact-subscriptions: []
 Package:
   key: PKG
@@ -112,8 +110,6 @@ Package:
       pattern: 'wink2travel-*.zip'
       shared: false
       required: true
-  requirements:
-    - build.environment: staging
   artifact-subscriptions: []
 repositories:
   - wink-wordpress-plugin:
@@ -201,8 +197,7 @@ WordPress.org:
         description: Publish to WordPress.org and record the release
   final-tasks: []
   variables: {}
-  requirements:
-    - build.environment: staging
+  requirements: []
   notifications:
     - events:
         - deployment-failed

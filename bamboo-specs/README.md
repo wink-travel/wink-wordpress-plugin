@@ -54,7 +54,7 @@ A deployment runs the scripts **bundled in the release**, so a script fix reache
 
 ## Agent
 
-Jobs and the deployment require `build.environment: staging`. The agent needs PHP 8.2+, `composer`, `git-cliff`, `gh`,
+Any agent may run the jobs and the deployment, so every agent needs PHP 8.2+, `composer`, `git-cliff`, `gh`,
 `svn` 1.10+ (`brew install subversion`), `rsync` and `zip`.
 
 ## First scan
