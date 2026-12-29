@@ -11,6 +11,7 @@ any spec file other than `bamboo.yml`.
 | What | Does |
 | --- | --- |
 | Plan `IN-WP` (Integrations) | Stage `Test`: PHP checks, PHPUnit and the `scripts/*.test.bash` suites. Stage `Package`: `scripts/buildPackage.bash`. Polls `master` every 3 minutes; only `master` is packaged. |
+| Plan `IN-WPPR` (Integrations) | Tests a pull request that is ready for review, merged into `master`, in a container. Publishes nothing. See [`ci/pull-request`](../ci/pull-request/README.md). |
 | Deployment "WordPress Plugin Delivery" | Source plan `IN-WP`, releases `release-<build number>`. Environment `WordPress.org` has **no trigger**: deploy by hand. |
 | `WS-WP`, `WP-WP`, deployment "WordPress Plugin" | Retired and switched off. Delete them in the Bamboo UI, then remove them from `bamboo.yml`. |
 
