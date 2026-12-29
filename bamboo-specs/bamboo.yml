@@ -369,7 +369,7 @@ Test:
             }
             trap cleanup EXIT
             trap 'exit 130' INT TERM
-            docker info >/dev/null || { echo "FAIL: no Docker engine on this Mac. See ci/pull-request/README.md." >&2; exit 1; }
+            docker info >/dev/null || { echo "FAIL: no Docker engine on this Mac. Start OrbStack." >&2; exit 1; }
             # What a stopped build of this plan left behind. The plan runs one build at a time.
             docker ps -aq --filter "label=travel.wink.pull-request=$name" | while read -r old; do docker rm -fv "$old" >/dev/null || true; done
 
@@ -380,7 +380,9 @@ Test:
             if [ "$(git rev-parse --is-shallow-repository)" = true ]; then depth=--unshallow; fi
             # The log says why a fetch failed, without a login that the address may hold.
             if git fetch --quiet --no-tags $depth origin master 2>&1 | sed 's#://[^/@]*@#://#g' >&2; then master=$(git rev-parse FETCH_HEAD)
-            elif git rev-parse -q --verify refs/remotes/origin/master >/dev/null; then master=$(git rev-parse refs/remotes/origin/master)
+            elif git rev-parse -q --verify refs/remotes/origin/master >/dev/null; then
+              master=$(git rev-parse refs/remotes/origin/master)
+              echo "WARNING: could not fetch master. Testing with the copy in this checkout, which may be older." >&2
             fi
             if [ -z "$master" ] || ! git merge-base "$master" HEAD >/dev/null; then
               echo "FAIL: could not read master, or this branch shares no history with it." >&2
@@ -399,7 +401,8 @@ Test:
             echo "Testing $(git rev-parse HEAD) merged into master at $master"
             git archive -o "$transfer/head.tar" "$tree"
 
-            git archive "$tree:ci/pull-request" | docker build --quiet -t "$name" -
+            # The image comes from master: a branch must not run its own build steps outside the container below.
+            git archive "$master:ci/pull-request" | docker build --quiet -t "$name" -
             # No folder and no variable of the Mac goes in. /cache holds downloaded Composer packages only.
             docker create --name "$id-build" --label "travel.wink.pull-request=$name" \
               --cap-drop ALL --security-opt no-new-privileges --memory 4g --pids-limit 4096 -v "$name-cache:/cache" "$name" \

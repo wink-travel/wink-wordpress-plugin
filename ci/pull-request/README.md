@@ -23,7 +23,8 @@ deploys with. The Docker volume `wink-pr-wink-wordpress-plugin-cache` keeps down
 
 ## Changing it
 
-`test.sh` and `Dockerfile` are taken from the branch, so a pull request that changes them is tested with its own version. A
+`test.sh` is taken from the branch, so a pull request that changes it is tested with its own version. `Dockerfile` is taken
+from `master`, because building an image runs outside the container: change it in a pull request of its own. A
 change of the plan takes effect once Bamboo has read `bamboo-specs/bamboo.yml` from `master`: paste the file under **Specs > Validate** first.
 
 To start with an empty cache: `docker volume rm wink-pr-wink-wordpress-plugin-cache`.
