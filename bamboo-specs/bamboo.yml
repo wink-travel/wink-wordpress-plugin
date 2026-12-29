@@ -325,3 +325,130 @@ WordPress.org:
         scripts:
           - echo "Retired. Use the deployment WordPress Plugin Delivery." && exit 1
         description: Retired
+
+# ======================================================================================
+# Plan IN-WPPR: tests a pull request before the merge. Never publishes and never deploys
+# ======================================================================================
+# Its own plan, not a branch of IN-WP: that one's builds feed the deployment. The branch's code only ever runs inside
+# the container. This script is the one part that runs on the agent itself, so it lives here and not in a file of the
+# branch. ci/pull-request/README.md explains the parts.
+---
+version: 2
+plan:
+  project-key: IN
+  key: WPPR
+  name: WordPress Plugin pull requests
+  enabled: true
+  rerunnable: true
+  description: Tests a pull request in a container
+stages:
+  - Test:
+      manual: false
+      final: false
+      jobs:
+        - Test
+Test:
+  key: TEST
+  tasks:
+    - checkout:
+        force-clean-build: true
+        description: Checkout Default Repository
+    - script:
+        interpreter: SHELL
+        scripts:
+          - |-
+            set -euo pipefail
+            # Non-login shell: docker lives here, and the credential helper that docker build needs even for public images.
+            export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.orbstack/bin"
+            name=wink-pr-wink-wordpress-plugin
+            id="$name-$$-$(date +%s)"
+            transfer=$(mktemp -d)
+            cleanup() {
+              docker rm -fv "$id-build" >/dev/null 2>&1 || true
+              rm -rf "$transfer"
+            }
+            trap cleanup EXIT
+            trap 'exit 130' INT TERM
+            docker info >/dev/null || { echo "FAIL: no Docker engine on this Mac. See ci/pull-request/README.md." >&2; exit 1; }
+            # What a stopped build of this plan left behind. The plan runs one build at a time.
+            docker ps -aq --filter "label=travel.wink.pull-request=$name" | while read -r old; do docker rm -fv "$old" >/dev/null || true; done
+
+            # What is tested is the branch merged into master, as a merge would build it.
+            export GIT_TERMINAL_PROMPT=0
+            master=""
+            depth=""
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then depth=--unshallow; fi
+            # The log says why a fetch failed, without a login that the address may hold.
+            if git fetch --quiet --no-tags $depth origin master 2>&1 | sed 's#://[^/@]*@#://#g' >&2; then master=$(git rev-parse FETCH_HEAD)
+            elif git rev-parse -q --verify refs/remotes/origin/master >/dev/null; then master=$(git rev-parse refs/remotes/origin/master)
+            fi
+            if [ -z "$master" ] || ! git merge-base "$master" HEAD >/dev/null; then
+              echo "FAIL: could not read master, or this branch shares no history with it." >&2
+              exit 1
+            fi
+            code=0
+            tree=$(git merge-tree --write-tree --name-only "$master" HEAD) || code=$?
+            if [ "$code" -eq 1 ]; then
+              echo "FAIL: this branch conflicts with master. Merge master into it." >&2
+              echo "$tree" | tail -n +2 >&2
+              exit 1
+            elif [ "$code" -ne 0 ]; then
+              echo "FAIL: could not merge this branch into master (git $code)." >&2
+              exit 1
+            fi
+            echo "Testing $(git rev-parse HEAD) merged into master at $master"
+            git archive -o "$transfer/head.tar" "$tree"
+
+            git archive "$tree:ci/pull-request" | docker build --quiet -t "$name" -
+            # No folder and no variable of the Mac goes in. /cache holds downloaded Composer packages only.
+            docker create --name "$id-build" --label "travel.wink.pull-request=$name" \
+              --cap-drop ALL --security-opt no-new-privileges --memory 4g --pids-limit 4096 -v "$name-cache:/cache" "$name" \
+              timeout 1800 bash -c 'mkdir -p /work/src && tar -xf /work/head.tar -C /work/src && cd /work/src && exec bash ci/pull-request/test.sh' >/dev/null
+            docker cp "$transfer/." "$id-build:/work"
+            docker start -a "$id-build"
+        description: Test in a container
+  artifact-subscriptions: []
+repositories:
+  - wink-wordpress-plugin:
+      scope: global
+# No trigger: host-watch in agents-dashboard queues the pull requests that are ready for review, one at a time, on a plan
+# branch pr-<number>.
+triggers: []
+branches:
+  create: manually
+  delete:
+    after-deleted-days: '1'
+    after-inactive-days: '14'
+  link-to-jira: false
+notifications: []
+labels: []
+dependencies:
+  require-all-stages-passing: false
+  enabled-for-branches: true
+  block-strategy: none
+  plans: []
+other:
+  # One at a time: the script removes what an earlier, stopped build left behind.
+  concurrent-build-plugin:
+    number-of-concurrent-builds: 1
+    execution-strategy: block-triggering
+  force-stop-build: true
+---
+version: 2
+plan:
+  key: IN-WPPR
+plan-permissions:
+  - users:
+      - admin
+    permissions:
+      - view
+      - edit
+      - build
+      - clone
+      - admin
+      - view-configuration
+      - create-plan-branch
+  - roles:
+      - logged-in
+    permissions:
+      - view
