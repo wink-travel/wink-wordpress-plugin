@@ -13,7 +13,6 @@ any spec file other than `bamboo.yml`.
 | Plan `IN-WP` (Integrations) | Stage `Test`: PHP checks, PHPUnit and the `scripts/*.test.bash` suites. Stage `Package`: `scripts/buildPackage.bash`. Polls `master` every 3 minutes; only `master` is packaged. |
 | Plan `IN-WPPR` (Integrations) | Tests a pull request that is ready for review, merged into `master`, in a container. Publishes nothing. See [`ci/pull-request`](../ci/pull-request/README.md). |
 | Deployment "WordPress Plugin Delivery" | Source plan `IN-WP`, releases `release-<build number>`. Environment `WordPress.org` has **no trigger**: deploy by hand. |
-| `WS-WP`, `WP-WP`, deployment "WordPress Plugin" | Retired and switched off. Delete them in the Bamboo UI, then remove them from `bamboo.yml`. |
 
 ## The package
 
@@ -63,4 +62,3 @@ Any agent may run the jobs and the deployment, so every agent needs PHP 8.2+, `c
 1. Create the Bamboo project `IN` (Integrations) if it does not exist.
 2. `node scripts/verify-bamboo-specs.mjs` passes; paste `bamboo.yml` into Bamboo's Specs validator.
 3. The linked repository `wink-wordpress-plugin` tracks `master` with Bamboo Specs enabled for "All projects". Scan.
-4. Check that `WS-WP` and `WP-WP` are disabled **before the first publish**.
